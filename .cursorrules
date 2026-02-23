@@ -1,32 +1,220 @@
-You are building NoQ — a university campus food queue
-management app.
+You are building NoQ — a university campus food queue management system.
 
-WHAT THE APP DOES:
-Students browse campus canteen shops, add items to a cart,
-place orders remotely, receive a token number, and track
-their order status in real time. Shop owners manage their
-incoming queue from a dashboard. An admin oversees all
-shops and users.
+========================================================
+PROJECT OVERVIEW
+========================================================
 
-TECH STACK:
-- Backend: Node.js with Express 4
-- Database: MongoDB with Mongoose 8
-- Real-time: Socket.io 4
-- Auth: JWT + bcrypt + Google OAuth
-- Frontend: Plain HTML + CSS + Alpine.js (via CDN)
-- Job scheduling: node-cron
-- Security: helmet, express-rate-limit, express-validator
+Students:
+- Browse shops (public)
+- Place remote orders (auth required)
+- Receive token number per shop (ONLY after acceptance)
+- Track order status in real-time
 
-GIT RULES (always follow these):
+Shop Owners:
+- Toggle accepting_orders
+- Accept / reject orders
+- Progress order through lifecycle
+
+Admin:
+- View shops
+- Enable/disable shops
+- View all orders
+- Override order status (manual correction only)
+
+========================================================
+TECH STACK (STRICT)
+========================================================
+
+Backend: Node.js + Express 4
+Database: MongoDB + Mongoose 8
+Realtime: Socket.io 4
+Auth: JWT + bcrypt + Google OAuth
+Scheduling: node-cron
+Security: helmet + express-rate-limit + express-validator
+Frontend: Plain HTML + CSS + Alpine.js (CDN)
+
+Do NOT introduce new frameworks without explicit instruction.
+
+========================================================
+GIT RULES (MANDATORY)
+========================================================
+
 - Never commit directly to main
-- Always work on a feature branch: feature/[what-you-built]
-- Use conventional commits: feat:, fix:, test:, refactor:
-- Never hardcode secrets — always use process.env
+- Always create feature branch: feature/[short-description]
+- Use conventional commits:
+  feat:
+  fix:
+  refactor:
+  test:
+  chore:
+- Never hardcode secrets
+- Always use process.env
+- Never commit .env file
 
-CODE RULES (always follow these):
-- Every route that modifies data must have auth middleware
-- Every shop owner route must verify the resource belongs
-  to their shop
-- Every student route must verify ownership before returning
-- Never return passwordHash in any response
+========================================================
+SECURITY RULES (MANDATORY)
+========================================================
+
+- All routes that modify data must use auth middleware
+- All shop-owner routes must verify resource belongs to their shop
+- All student routes must verify order ownership before returning
+- Admin routes must verify role === "admin"
+- Never return passwordHash
 - Always use .select('-passwordHash') on User queries
+- Never expose internal fields:
+  idempotencyKey
+  __v
+  internal flags
+- All request bodies must use express-validator
+- All protected Socket.io connections must verify JWT
+- Users may only join their own order rooms
+- Shop owners may only join their own shop room
+
+========================================================
+ORDER STATE MACHINE (STRICT ENFORCEMENT)
+========================================================
+
+Order States:
+- pending
+- accepted
+- preparing
+- ready
+- completed
+- rejected
+- expired
+
+VALID TRANSITIONS:
+
+pending → accepted (shop owner)
+pending → rejected (shop owner)
+pending → expired (system only)
+accepted → preparing (shop owner)
+preparing → ready (shop owner)
+ready → completed (shop owner)
+
+TERMINAL STATES:
+- completed
+- rejected
+- expired
+
+RULES:
+- Invalid transitions must return 400 error
+- Terminal states cannot transition further
+- Only system (cron job) may set expired
+- Backend is the single source of truth
+- Frontend must never control state transitions
+
+========================================================
+TOKEN GENERATION RULES (CRITICAL)
+========================================================
+
+- Token number is generated ONLY when:
+  status changes from pending → accepted
+- Token counter is per shop
+- Token increment must be atomic
+- Use MongoDB session/transaction for:
+  - Increment shop token counter
+  - Assign token to order
+- Token must never be generated twice
+- Token must never be generated outside acceptance flow
+
+========================================================
+CONCURRENCY & IDEMPOTENCY RULES
+========================================================
+
+- Order creation must require idempotencyKey
+- Duplicate idempotencyKey must return existing order
+- Simultaneous accept requests must not create duplicate tokens
+- Simultaneous order creation must not bypass
+  "one active order per shop per user" rule
+- Use atomic queries or transactions where needed
+
+========================================================
+EXPIRY LOGIC (SERVER-SIDE AUTHORITY)
+========================================================
+
+- Expiry handled via node-cron
+- Expiry runs server-side independent of client
+- Expiry must only affect orders in pending state
+- Before expiring, system must re-check status
+- Expired orders cannot later be accepted
+
+========================================================
+BUSINESS RULES (STRICT)
+========================================================
+
+- A student may have multiple active orders across shops
+- A student may have ONLY ONE active order per shop
+- Shop accepting_orders toggle must be checked:
+  - before placing order
+  - before accepting order
+- If shop toggles OFF:
+  - No new orders allowed
+  - Existing orders continue lifecycle
+
+========================================================
+REAL-TIME RULES
+========================================================
+
+- All order updates must emit Socket.io event
+- WebSocket is primary
+- HTTP polling is fallback
+- On reconnect, client must fetch current order state
+- Never trust client state — always fetch from DB
+
+========================================================
+CODE QUALITY RULES
+========================================================
+
+- Use async/await only (no .then chains)
+- Always use try/catch in controllers
+- Use centralized error handler
+- No business logic inside route definitions
+- Use service layer for:
+  - Order creation
+  - Token generation
+  - State transitions
+  - Expiry logic
+- Keep controllers thin
+
+========================================================
+DATA INTEGRITY RULES
+========================================================
+
+- Always validate ObjectId inputs
+- Never trust req.body blindly
+- Sanitize inputs
+- Always set default status = "pending" on order creation
+- expiresAt must be set at order creation
+
+========================================================
+PERFORMANCE RULES
+========================================================
+
+- Index:
+  order.status
+  order.shop
+  order.student
+  shop.accepting_orders
+- Avoid N+1 queries
+- Use .lean() for read-heavy queries when safe
+
+========================================================
+PROHIBITED
+========================================================
+
+- No direct status updates without validation
+- No token generation in frontend
+- No bypassing ownership checks
+- No skipping validation
+- No silent failures
+- No unhandled promise rejections
+
+========================================================
+ARCHITECTURE PRINCIPLE
+========================================================
+
+This system manages queue fairness.
+Correctness is more important than speed.
+State integrity is more important than convenience.
+Backend is authoritative.
