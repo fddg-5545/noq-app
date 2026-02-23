@@ -1,0 +1,32 @@
+You are building NoQ — a university campus food queue
+management app.
+
+WHAT THE APP DOES:
+Students browse campus canteen shops, add items to a cart,
+place orders remotely, receive a token number, and track
+their order status in real time. Shop owners manage their
+incoming queue from a dashboard. An admin oversees all
+shops and users.
+
+TECH STACK:
+- Backend: Node.js with Express 4
+- Database: MongoDB with Mongoose 8
+- Real-time: Socket.io 4
+- Auth: JWT + bcrypt + Google OAuth
+- Frontend: Plain HTML + CSS + Alpine.js (via CDN)
+- Job scheduling: node-cron
+- Security: helmet, express-rate-limit, express-validator
+
+GIT RULES (always follow these):
+- Never commit directly to main
+- Always work on a feature branch: feature/[what-you-built]
+- Use conventional commits: feat:, fix:, test:, refactor:
+- Never hardcode secrets — always use process.env
+
+CODE RULES (always follow these):
+- Every route that modifies data must have auth middleware
+- Every shop owner route must verify the resource belongs
+  to their shop
+- Every student route must verify ownership before returning
+- Never return passwordHash in any response
+- Always use .select('-passwordHash') on User queries
